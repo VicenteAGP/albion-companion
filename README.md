@@ -4,6 +4,9 @@ Aplicación de escritorio en Rust (eframe/egui) para **Albion Online**: arbitraj
 
 > Proyecto de fans. No tiene relación con Sandbox Interactive GmbH ni está respaldado por ella. *Albion Online* es marca de sus propietarios.
 
+![Precios, tema claro](docs/precios-claro.png)
+![Tema oscuro](docs/tema-oscuro.png)
+
 ## Qué hace
 
 Tema claro u oscuro con un botón arriba a la derecha. La barra superior fija el **servidor** (América/West, Asia/East, Europa), si tienes **premium** (impuesto 4 % frente a 8 %) y la **antigüedad máxima de los datos** en horas: los precios más viejos se ignoran. El botón *Actualizar datos de ítems* vuelve a descargar nombres y recetas.
