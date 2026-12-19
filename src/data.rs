@@ -53,7 +53,7 @@ pub fn tier_of(id: &str) -> Option<u8> {
     n.parse().ok()
 }
 
-fn cache_dir() -> PathBuf {
+pub fn cache_dir() -> PathBuf {
     let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
     let dir = base.join("AlbionCompanion");
     let _ = std::fs::create_dir_all(&dir);

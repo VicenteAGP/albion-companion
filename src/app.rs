@@ -5,6 +5,7 @@ use crate::arbitrage::{self, Fees, SellMode};
 use crate::crafting::{self, CraftParams, CraftResult};
 use crate::data::{self, Db, Recipe};
 use crate::job::Job;
+use serde::{Deserialize, Serialize};
 use chrono::{NaiveDateTime, Utc};
 use eframe::egui::{self, Color32, RichText};
 use std::sync::Arc;
@@ -24,7 +25,7 @@ fn silver(v: f64) -> String {
     let digits = n.unsigned_abs().to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push('.');
         }
         out.push(c);
@@ -594,6 +595,34 @@ impl PvpTab {
     }
 }
 
+// ───────────────────────── Ajustes guardados ─────────────────────────
+
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct Settings {
+    server: Server,
+    premium: bool,
+    max_age_h: f64,
+    buy_city: String,
+    sell_city: String,
+    rrr: f64,
+    station_fee: f64,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { server: Server::West, premium: true, max_age_h: 6.0, buy_city: "Caerleon".into(), sell_city: "Caerleon".into(), rrr: 15.2, station_fee: 0.0 }
+    }
+}
+
+fn settings_path() -> std::path::PathBuf {
+    data::cache_dir().join("settings.json")
+}
+
+fn load_settings() -> Settings {
+    std::fs::read(settings_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
 // ───────────────────────── App ─────────────────────────
 
 pub struct App {
@@ -611,16 +640,22 @@ pub struct App {
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        let st = load_settings();
+        let mut calc = CalcTab::new();
+        calc.buy_city = st.buy_city;
+        calc.sell_city = st.sell_city;
+        calc.rrr = st.rrr;
+        calc.station_fee = st.station_fee;
         let app = App {
             tab: Tab::Prices,
-            server: Server::West,
-            premium: true,
-            max_age_h: 6.0,
+            server: st.server,
+            premium: st.premium,
+            max_age_h: st.max_age_h,
             db: None,
             db_job: Job::new(),
             db_error: None,
             prices: PricesTab::new(),
-            calc: CalcTab::new(),
+            calc,
             pvp: PvpTab::new(),
         };
         app.load_db(&cc.egui_ctx, false);
@@ -633,6 +668,21 @@ impl App {
 }
 
 impl eframe::App for App {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        let st = Settings {
+            server: self.server,
+            premium: self.premium,
+            max_age_h: self.max_age_h,
+            buy_city: self.calc.buy_city.clone(),
+            sell_city: self.calc.sell_city.clone(),
+            rrr: self.calc.rrr,
+            station_fee: self.calc.station_fee,
+        };
+        if let Ok(json) = serde_json::to_vec_pretty(&st) {
+            let _ = std::fs::write(settings_path(), json);
+        }
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if let Some(r) = self.db_job.take() {
             match r {
@@ -693,7 +743,16 @@ impl eframe::App for App {
 
 #[cfg(test)]
 mod tests {
-    use super::silver;
+    use super::{silver, Settings};
+
+    #[test]
+    fn settings_roundtrip_and_tolerate_missing_fields() {
+        let st = Settings { rrr: 24.8, ..Default::default() };
+        let back: Settings = serde_json::from_slice(&serde_json::to_vec(&st).unwrap()).unwrap();
+        assert_eq!(back.rrr, 24.8);
+        let partial: Settings = serde_json::from_str(r#"{"premium":false}"#).unwrap();
+        assert!(!partial.premium && partial.rrr == 15.2);
+    }
 
     #[test]
     fn silver_is_grouped() {

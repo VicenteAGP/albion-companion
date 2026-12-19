@@ -24,7 +24,7 @@ La barra superior fija el **servidor** (América/West, Asia/East, Europa), si ti
 | Jugadores, gremios y muertes | API oficial `gameinfo` del servidor elegido (`/search`, `/events`) |
 | Nombres y recetas | [ao-data/ao-bin-dumps](https://github.com/ao-data/ao-bin-dumps) (`items.txt`, `items.json`) |
 
-Nombres y recetas se guardan 7 días en `%APPDATA%\AlbionCompanion`.
+Nombres y recetas se guardan 7 días en `%APPDATA%\AlbionCompanion`, junto con tus ajustes (servidor, premium, antigüedad, ciudades, RRR y tarifa), que se recuerdan al cerrar la app.
 
 ## Impuestos y RRR
 
@@ -41,6 +41,10 @@ Nombres y recetas se guardan 7 días en `%APPDATA%\AlbionCompanion`.
 - No calcula bonus de enfoque, especialización ni coste de estación por ítem; el RRR y la tarifa se introducen a mano.
 - La lista de muertes recientes trae solo las últimas 50 del servidor, no el historial de un jugador.
 
+## Descargar
+
+El `.exe` para Windows está en [Releases](https://github.com/VicenteAGP/albion-companion/releases). No necesita instalación.
+
 ## Compilar y ejecutar
 
 Requiere [Rust](https://rustup.rs/) estable.
@@ -49,6 +53,7 @@ Requiere [Rust](https://rustup.rs/) estable.
 cargo run --release
 cargo test
 cargo test -- --ignored   # prueba contra las APIs reales
+cargo clippy --all-targets
 ```
 
 ## Créditos

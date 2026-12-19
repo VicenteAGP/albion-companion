@@ -1,6 +1,6 @@
 //! Clientes HTTP: Albion Data Project (precios) y API oficial gameinfo (jugadores y eventos).
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 pub const BLACK_MARKET: &str = "Black Market";
@@ -8,7 +8,7 @@ pub const CITIES: [&str; 8] = [
     "Caerleon", "Bridgewatch", "Lymhurst", "Martlock", "Fort Sterling", "Thetford", "Brecilien", BLACK_MARKET,
 ];
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Server {
     West,
     East,
