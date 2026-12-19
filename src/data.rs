@@ -34,10 +34,16 @@ pub struct Db {
 
 impl Db {
     pub fn name(&self, id: &str) -> String {
-        match self.names.get(id) {
-            Some(n) => format!("{n} ({id})"),
-            None => id.to_string(),
+        if let Some(n) = self.names.get(id) {
+            return format!("{n} ({id})");
         }
+        // Encantados sin nombre propio: nombre base + ".n"
+        if let Some((base, lvl)) = id.split_once('@') {
+            if let Some(n) = self.names.get(base) {
+                return format!("{n} .{lvl} ({id})");
+            }
+        }
+        id.to_string()
     }
 
     pub fn matches(&self, id: &str, filter: &str) -> bool {
@@ -106,7 +112,11 @@ fn parse_recipe(cr: &Value) -> Option<Recipe> {
     };
     let mut resources = Vec::new();
     for r in list {
-        let id = r.get("@uniquename")?.as_str()?.to_string();
+        let mut id = r.get("@uniquename")?.as_str()?.to_string();
+        let lvl = num(r.get("@enchantmentlevel"), 0);
+        if lvl > 0 && !id.contains('@') {
+            id = format!("{id}@{lvl}");
+        }
         let count = num(r.get("@count"), 1);
         let returnable = r.get("@maxreturnamount").and_then(Value::as_str) != Some("0");
         resources.push(Res { id, count, returnable });
@@ -120,9 +130,25 @@ fn parse_recipe(cr: &Value) -> Option<Recipe> {
 fn walk(v: &Value, out: &mut HashMap<String, Recipe>) {
     match v {
         Value::Object(m) => {
-            if let (Some(Value::String(id)), Some(cr)) = (m.get("@uniquename"), m.get("craftingrequirements")) {
-                if let Some(r) = parse_recipe(cr) {
+            if let Some(Value::String(id)) = m.get("@uniquename") {
+                if let Some(r) = m.get("craftingrequirements").and_then(parse_recipe) {
                     out.entry(id.clone()).or_insert(r);
+                }
+                // Variantes encantadas: `id@nivel`, con materiales `X_LEVELn@n`.
+                let ench = m.get("enchantments").and_then(|e| e.get("enchantment"));
+                let list: Vec<&Value> = match ench {
+                    Some(Value::Array(a)) => a.iter().collect(),
+                    Some(o) => vec![o],
+                    None => vec![],
+                };
+                for e in list {
+                    let lvl = num(e.get("@enchantmentlevel"), 0);
+                    if lvl == 0 {
+                        continue;
+                    }
+                    if let Some(r) = e.get("craftingrequirements").and_then(parse_recipe) {
+                        out.entry(format!("{id}@{lvl}")).or_insert(r);
+                    }
                 }
             }
             for (k, x) in m {
@@ -163,7 +189,7 @@ pub fn load(force: bool) -> Result<Arc<Db>, String> {
     let dir = cache_dir();
     let names = parse_names(&String::from_utf8_lossy(&with_cache(&dir.join("items.txt"), NAMES_URL, force)?));
 
-    let rec_path = dir.join("recipes.json");
+    let rec_path = dir.join("recipes_v2.json");
     let cached: Option<HashMap<String, Recipe>> = (!force && is_fresh(&rec_path))
         .then(|| std::fs::read(&rec_path).ok())
         .flatten()
@@ -212,5 +238,14 @@ mod tests {
     fn tier_is_read_from_id() {
         assert_eq!(tier_of("T4_BAG"), Some(4));
         assert_eq!(tier_of("UNIQUE_HIDEOUT"), None);
+    }
+
+    #[test]
+    fn enchanted_recipes_use_price_ids() {
+        let json = br#"{"items":{"weapon":{"@uniquename":"T4_MAIN_SWORD","craftingrequirements":{"craftresource":[{"@uniquename":"T4_METALBAR","@count":"16"}]},
+          "enchantments":{"enchantment":[{"@enchantmentlevel":"1","craftingrequirements":{"craftresource":[{"@uniquename":"T4_METALBAR_LEVEL1","@enchantmentlevel":"1","@count":"16"}]}}]}}}}"#;
+        let r = parse_recipes(json).unwrap();
+        assert_eq!(r["T4_MAIN_SWORD"].resources[0].id, "T4_METALBAR");
+        assert_eq!(r["T4_MAIN_SWORD@1"].resources[0].id, "T4_METALBAR_LEVEL1@1");
     }
 }

@@ -63,15 +63,16 @@ pub struct PriceRow {
 }
 
 /// Precios actuales (calidad normal) de `ids` en `cities`.
-pub fn fetch_prices(server: Server, ids: &[String], cities: &[&str]) -> Result<Vec<PriceRow>, String> {
+pub fn fetch_prices(server: Server, ids: &[String], cities: &[&str], quality: u8) -> Result<Vec<PriceRow>, String> {
     let loc = cities.iter().map(|c| c.replace(' ', "%20")).collect::<Vec<_>>().join(",");
     let mut out = Vec::new();
     for chunk in ids.chunks(80) {
         let url = format!(
-            "https://{}/api/v2/stats/prices/{}.json?locations={}&qualities=1",
+            "https://{}/api/v2/stats/prices/{}.json?locations={}&qualities={}",
             server.data_host(),
             chunk.join(","),
-            loc
+            loc,
+            quality
         );
         let rows: Vec<PriceRow> = agent(30)
             .get(&url)
@@ -87,6 +88,8 @@ pub fn fetch_prices(server: Server, ids: &[String], cities: &[&str]) -> Result<V
 #[derive(Clone, Debug, Deserialize, Default)]
 #[serde(rename_all = "PascalCase")]
 pub struct Player {
+    #[serde(default)]
+    pub id: String,
     #[serde(default)]
     pub name: String,
     #[serde(default)]
@@ -154,6 +157,23 @@ pub struct Event {
     pub victim: Actor,
 }
 
+/// Últimas kills y muertes de un jugador, mezcladas y de la más reciente a la más antigua.
+pub fn player_history(server: Server, player_id: &str, limit: u32) -> Result<Vec<Event>, String> {
+    let mut all: Vec<Event> = Vec::new();
+    for kind in ["kills", "deaths"] {
+        let evs: Vec<Event> = agent(20)
+            .get(&format!("https://{}/api/gameinfo/players/{}/{}", server.game_host(), player_id, kind))
+            .query("limit", &limit.to_string())
+            .call()
+            .map_err(|e| format!("Error de red: {e}"))?
+            .into_json()
+            .map_err(|e| format!("Respuesta inválida: {e}"))?;
+        all.extend(evs);
+    }
+    all.sort_by(|a, b| b.time_stamp.cmp(&a.time_stamp));
+    Ok(all)
+}
+
 pub fn recent_events(server: Server, limit: u32) -> Result<Vec<Event>, String> {
     agent(20)
         .get(&format!("https://{}/api/gameinfo/events", server.game_host()))
@@ -173,9 +193,13 @@ mod network_tests {
     #[test]
     #[ignore]
     fn live_apis_respond() {
-        let rows = fetch_prices(Server::West, &["T4_BAG".to_string()], &["Caerleon", "Black Market"]).unwrap();
+        let rows = fetch_prices(Server::West, &["T4_BAG".to_string()], &["Caerleon", "Black Market"], 1).unwrap();
         assert!(!rows.is_empty());
         assert!(!search(Server::West, "Kirito").unwrap().players.is_empty());
-        assert!(!recent_events(Server::West, 5).unwrap().is_empty());
+        let evs = recent_events(Server::West, 5).unwrap();
+        assert!(!evs.is_empty());
+        let name = &evs[0].killer.name;
+        let p = search(Server::West, name).unwrap().players.into_iter().find(|p| &p.name == name).unwrap();
+        assert!(!player_history(Server::West, &p.id, 3).unwrap().is_empty());
     }
 }
