@@ -132,7 +132,10 @@ fn walk(v: &Value, out: &mut HashMap<String, Recipe>) {
         Value::Object(m) => {
             if let Some(Value::String(id)) = m.get("@uniquename") {
                 if let Some(r) = m.get("craftingrequirements").and_then(parse_recipe) {
-                    out.entry(id.clone()).or_insert(r);
+                    // Recursos encantados (`T4_PLANKS_LEVEL2`) se cotizan como `T4_PLANKS_LEVEL2@2`.
+                    let lvl = num(m.get("@enchantmentlevel"), 0);
+                    let key = if lvl > 0 && !id.contains('@') { format!("{id}@{lvl}") } else { id.clone() };
+                    out.entry(key).or_insert(r);
                 }
                 // Variantes encantadas: `id@nivel`, con materiales `X_LEVELn@n`.
                 let ench = m.get("enchantments").and_then(|e| e.get("enchantment"));
@@ -189,7 +192,7 @@ pub fn load(force: bool) -> Result<Arc<Db>, String> {
     let dir = cache_dir();
     let names = parse_names(&String::from_utf8_lossy(&with_cache(&dir.join("items.txt"), NAMES_URL, force)?));
 
-    let rec_path = dir.join("recipes_v2.json");
+    let rec_path = dir.join("recipes_v3.json");
     let cached: Option<HashMap<String, Recipe>> = (!force && is_fresh(&rec_path))
         .then(|| std::fs::read(&rec_path).ok())
         .flatten()
@@ -238,6 +241,13 @@ mod tests {
     fn tier_is_read_from_id() {
         assert_eq!(tier_of("T4_BAG"), Some(4));
         assert_eq!(tier_of("UNIQUE_HIDEOUT"), None);
+    }
+
+    #[test]
+    fn enchanted_refined_resource_is_keyed_with_level() {
+        let json = br#"{"items":{"x":{"@uniquename":"T4_PLANKS_LEVEL2","@enchantmentlevel":"2","craftingrequirements":[{"craftresource":[{"@uniquename":"T4_WOOD_LEVEL2","@enchantmentlevel":"2","@count":"2"}]}]}}}"#;
+        let r = parse_recipes(json).unwrap();
+        assert_eq!(r["T4_PLANKS_LEVEL2@2"].resources[0].id, "T4_WOOD_LEVEL2@2");
     }
 
     #[test]
