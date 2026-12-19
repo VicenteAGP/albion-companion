@@ -59,6 +59,33 @@ pub fn tier_of(id: &str) -> Option<u8> {
     n.parse().ok()
 }
 
+/// Ranura de equipamiento de un ítem base (`T4_MAIN_SWORD` → "arma"); `None` si no es equipo crafteable.
+pub fn equipment_slot(id: &str) -> Option<&'static str> {
+    if id.contains('@') || ["_LEVEL", "ARTEFACT", "JOURNAL", "SKIN", "TROPHY", "UNIQUE_"].iter().any(|x| id.contains(x)) {
+        return None;
+    }
+    let (_, rest) = id.strip_prefix('T')?.split_once('_')?;
+    if rest.starts_with("2H_TOOL_") {
+        Some("herramienta")
+    } else if rest.starts_with("MAIN_") || rest.starts_with("2H_") {
+        Some("arma")
+    } else if rest.starts_with("OFF_") {
+        Some("secundaria")
+    } else if rest.starts_with("HEAD_") {
+        Some("cabeza")
+    } else if rest.starts_with("ARMOR_") {
+        Some("pechera")
+    } else if rest.starts_with("SHOES_") {
+        Some("botas")
+    } else if rest.starts_with("CAPE") {
+        Some("capa")
+    } else if rest.starts_with("BAG") {
+        Some("mochila")
+    } else {
+        None
+    }
+}
+
 pub fn cache_dir() -> PathBuf {
     let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
     let dir = base.join("AlbionCompanion");
@@ -241,6 +268,19 @@ mod tests {
     fn tier_is_read_from_id() {
         assert_eq!(tier_of("T4_BAG"), Some(4));
         assert_eq!(tier_of("UNIQUE_HIDEOUT"), None);
+    }
+
+    #[test]
+    fn equipment_slots() {
+        assert_eq!(equipment_slot("T4_MAIN_SWORD"), Some("arma"));
+        assert_eq!(equipment_slot("T6_2H_CLAYMORE"), Some("arma"));
+        assert_eq!(equipment_slot("T4_2H_TOOL_PICK"), Some("herramienta"));
+        assert_eq!(equipment_slot("T5_ARMOR_PLATE_SET1"), Some("pechera"));
+        assert_eq!(equipment_slot("T5_SHOES_LEATHER_SET2"), Some("botas"));
+        assert_eq!(equipment_slot("T4_BAG"), Some("mochila"));
+        assert_eq!(equipment_slot("T4_MAIN_SWORD@1"), None);
+        assert_eq!(equipment_slot("T4_PLANKS"), None);
+        assert_eq!(equipment_slot("T4_ARTEFACT_MAIN_SWORD"), None);
     }
 
     #[test]

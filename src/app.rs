@@ -136,6 +136,7 @@ enum Tab {
 enum CalcMode {
     Refining,
     Cooking,
+    Equipment,
     Search,
 }
 
@@ -145,6 +146,18 @@ const REFINES: [(&str, &str); 5] = [
     ("LEATHER", "Cuero"),
     ("CLOTH", "Tela"),
     ("STONEBLOCK", "Bloques de piedra"),
+];
+
+const SLOTS: [(&str, &str); 9] = [
+    ("", "Todo el equipo"),
+    ("arma", "Armas"),
+    ("secundaria", "Mano secundaria"),
+    ("cabeza", "Cabeza"),
+    ("pechera", "Pechera"),
+    ("botas", "Botas"),
+    ("capa", "Capas"),
+    ("mochila", "Mochilas"),
+    ("herramienta", "Herramientas"),
 ];
 
 fn tier_combo(ui: &mut egui::Ui, id: &str, tier: &mut u8) {
@@ -326,6 +339,9 @@ impl PricesTab {
 struct CalcTab {
     mode: CalcMode,
     refine_kind: usize,
+    slot: usize,
+    only_profit: bool,
+    by_margin: bool,
     enchant: u8,
     filter: String,
     tier: u8,
@@ -346,6 +362,9 @@ impl CalcTab {
         CalcTab {
             mode: CalcMode::Refining,
             refine_kind: 0,
+            slot: 0,
+            only_profit: true,
+            by_margin: false,
             enchant: 0,
             filter: String::new(),
             tier: 0,
@@ -380,6 +399,7 @@ impl CalcTab {
             ui.label("Modo:");
             ui.selectable_value(&mut self.mode, CalcMode::Refining, "Refinado");
             ui.selectable_value(&mut self.mode, CalcMode::Cooking, "Cocina");
+            ui.selectable_value(&mut self.mode, CalcMode::Equipment, "Equipamiento");
             ui.selectable_value(&mut self.mode, CalcMode::Search, "Búsqueda");
             ui.separator();
             match self.mode {
@@ -393,12 +413,19 @@ impl CalcTab {
                     ui.label("Encantamiento:");
                     enchant_combo(ui, "refine_ench", &mut self.enchant);
                 }
-                CalcMode::Cooking | CalcMode::Search => {
+                CalcMode::Cooking | CalcMode::Equipment | CalcMode::Search => {
+                    if self.mode == CalcMode::Equipment {
+                        egui::ComboBox::from_id_salt("equip_slot").selected_text(SLOTS[self.slot].1).show_ui(ui, |ui| {
+                            for (i, (_, label)) in SLOTS.iter().enumerate() {
+                                ui.selectable_value(&mut self.slot, i, *label);
+                            }
+                        });
+                    }
                     ui.label("Filtro:");
                     ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("nombre o id").desired_width(150.0));
                     ui.label("Tier:");
                     tier_combo(ui, "calc_tier", &mut self.tier);
-                    if self.mode == CalcMode::Search {
+                    if self.mode != CalcMode::Cooking {
                         ui.label("Encantamiento:");
                         enchant_combo(ui, "calc_ench", &mut self.enchant);
                     }
@@ -424,6 +451,11 @@ impl CalcTab {
         ui.horizontal_wrapped(|ui| {
             mode_radio(ui, &mut self.sell_mode);
             ui.separator();
+            ui.checkbox(&mut self.only_profit, "Solo rentables");
+            ui.label("Ordenar por:");
+            ui.selectable_value(&mut self.by_margin, false, "Beneficio");
+            ui.selectable_value(&mut self.by_margin, true, "Margen");
+            ui.separator();
             let busy = self.job.busy();
             if ui.add_enabled(!busy, egui::Button::new("Calcular")).clicked() {
                 self.calculate(ctx, db, server);
@@ -442,13 +474,19 @@ impl CalcTab {
         ui.separator();
 
         let p = CraftParams { rrr_pct: self.rrr, station_fee: self.station_fee, fees, mode: self.sell_mode };
-        let results: Vec<CraftResult> = if self.fetched.is_some() {
+        let mut results: Vec<CraftResult> = if self.fetched.is_some() {
             crafting::evaluate_all(&self.items, &self.rows, &self.buy_city, &self.sell_city, max_age, now(), &p)
         } else {
             Vec::new()
         };
+        if self.only_profit {
+            results.retain(|r| r.profit > 0.0);
+        }
+        if self.by_margin {
+            results.sort_by(|a, b| b.margin_pct.total_cmp(&a.margin_pct));
+        }
         if self.fetched.is_some() && results.is_empty() && !self.job.busy() {
-            ui.label("Sin resultados: faltan precios recientes de materiales o producto (prueba subir la antigüedad máxima).");
+            ui.label("Sin resultados: faltan precios recientes de materiales o producto, o ninguno es rentable (prueba subir la antigüedad máxima o desmarcar «Solo rentables»).");
         }
         egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| {
             if results.is_empty() {
@@ -497,15 +535,21 @@ impl CalcTab {
                     })
                     .collect()
             }
-            CalcMode::Cooking | CalcMode::Search => {
-                if self.mode == CalcMode::Search && self.filter.trim().is_empty() && self.tier == 0 {
+            CalcMode::Cooking | CalcMode::Equipment | CalcMode::Search => {
+                let broad = self.filter.trim().is_empty() && self.tier == 0;
+                if self.mode == CalcMode::Search && broad || self.mode == CalcMode::Equipment && broad && self.slot == 0 {
                     self.error = Some("Escribe un filtro o elige un tier.".into());
                     return;
                 }
+                let slot = SLOTS[self.slot].0;
                 db.recipes
                     .iter()
-                    .filter(|(id, _)| is_enchant(id, if self.mode == CalcMode::Search { self.enchant } else { 0 }))
+                    .filter(|(id, _)| is_enchant(id, if self.mode == CalcMode::Cooking { 0 } else { self.enchant }))
                     .filter(|(id, _)| self.mode != CalcMode::Cooking || id.contains("_MEAL_"))
+                    .filter(|(id, _)| {
+                        self.mode != CalcMode::Equipment
+                            || data::equipment_slot(id.split('@').next().unwrap_or(id)).is_some_and(|s| slot.is_empty() || s == slot)
+                    })
                     .filter(|(id, _)| self.tier == 0 || data::tier_of(id) == Some(self.tier))
                     .filter(|(id, _)| db.matches(id, &self.filter))
                     .map(|(id, r)| (id.clone(), r.clone()))
@@ -513,7 +557,7 @@ impl CalcTab {
             }
         };
         items.sort_by(|a, b| a.0.cmp(&b.0));
-        items.truncate(150);
+        items.truncate(300);
         if items.is_empty() {
             self.error = Some("No hay recetas para esa selección.".into());
             return;

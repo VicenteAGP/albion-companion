@@ -13,8 +13,10 @@ Tema claro u oscuro con un botón arriba a la derecha. La barra superior fija el
 
 - **Precios**: filtra por texto, tier, encantamiento (.1–.4) y calidad (Normal a Obra maestra), elige modo *orden de venta* o *instantáneo* y obtén la mejor ruta de compra y venta por ítem entre las 7 ciudades y el Black Market, con ganancia, margen y edad del dato.
 - **Calculadora**:
+  - Opciones de resultado: solo rentables y orden por beneficio o margen.
   - *Refinado*: tablones, barras de metal, cuero, tela y bloques de piedra, T2–T8, también encantados (.1–.4).
   - *Cocina*: todas las comidas (`_MEAL_`).
+  - *Equipamiento*: armas, mano secundaria, cabeza, pechera, botas, capas, mochilas y herramientas, por tier y encantamiento, con los materiales no retornables (artefactos) ya descontados del RRR. Ideal para vender en el Black Market.
   - *Búsqueda*: cualquier ítem con receta, base o encantado (con materiales `_LEVELn@n`).
   - Elige ciudad de compra de materiales y de venta, RRR % (con atajos) y tarifa de estación. Pasa el ratón sobre un ítem para ver su receta.
 - **PvP**: busca un jugador o gremio (fama de kills y muertes, ratio), abre el **historial** reciente de un jugador (kills y muertes, 25 de cada tipo) y consulta las últimas muertes del servidor, filtrables por jugador o gremio.
