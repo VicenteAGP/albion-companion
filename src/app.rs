@@ -894,6 +894,11 @@ impl eframe::App for App {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // Al cerrar la ventana se sale del proceso sin esperar al cierre del contexto gráfico.
+        if ctx.input(|i| i.viewport().close_requested()) {
+            self.on_exit(None);
+            std::process::exit(0);
+        }
         if let Some(r) = self.db_job.take() {
             match r {
                 Ok(db) => {
